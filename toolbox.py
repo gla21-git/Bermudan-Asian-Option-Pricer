@@ -21,9 +21,6 @@ import numpy as np
 from scipy.stats import norm
 
 
-# --------------------------------------------------------------------------- #
-# Simulation
-# --------------------------------------------------------------------------- #
 def simulate_paths_antithetic(S0, r, sigma, T, n_steps, n_paths):
     """Simulate GBM asset paths using antithetic variates for variance reduction."""
     dt = T / n_steps
@@ -59,9 +56,6 @@ def geometric_average_path(paths):
     return np.exp(cumulative_mean)
 
 
-# --------------------------------------------------------------------------- #
-# Payoffs / benchmarks
-# --------------------------------------------------------------------------- #
 def bermudan_asian_payoff(asian_avg, K, exercise_dates):
     """Intrinsic call payoff max(average - K, 0) on the Bermudan exercise dates."""
     return np.maximum(asian_avg[:, exercise_dates - 1] - K, 0)
@@ -88,9 +82,6 @@ def geometric_asian_price(S0, K, r, sigma, T, n):
     return price
 
 
-# --------------------------------------------------------------------------- #
-# Pricing
-# --------------------------------------------------------------------------- #
 def longstaff_schwarz_cv(paths, asian_avg, exercise_dates, K, r, dt,
                          G_path, S0, sigma):
     """
@@ -206,11 +197,11 @@ def andersen_broadie_upper_bound(S0, K, r, sigma, dt, exercise_dates,
         t         = exercise_dates[t_idx]
         intrinsic = np.maximum(avg_out[:, t] - K, 0.0)
 
-        # ---- Apply max with M_k (accumulated so far) -------------------- #
+        # Apply the max with M_k accumulated so far
         disc_payoff = np.exp(-r * t * dt) * intrinsic
         max_val = np.maximum(max_val, disc_payoff - M_running)
 
-        # ---- Compute martingale increment to the NEXT exercise date ----- #
+        # Martingale increment to the next exercise date
         if t_idx < n_ex - 1:
             t_next = exercise_dates[t_idx + 1]
             n_gap  = t_next - t                # steps between the two dates
@@ -222,7 +213,7 @@ def andersen_broadie_upper_bound(S0, K, r, sigma, dt, exercise_dates,
             # V_{k+1} on each outer path (the thing whose expectation we estimate)
             V_next_outer = lsm_value(avg_out[:, t_next], t_idx + 1)
 
-            # ---- Inner simulation: branch n_inner sub-paths ------------- #
+            # Inner simulation: branch n_inner sub-paths from each outer path
             # Z_inn[i, j, s] = shock for outer path i, inner path j, step s
             half_in = n_inner // 2
             n_in    = 2 * half_in
