@@ -1,20 +1,6 @@
-"""
-toolbox.py -- Monte Carlo pricing engine for a Bermudan arithmetic-average Asian call.
-
-The functions are grouped by role:
-
-Simulation
-    simulate_paths_antithetic     GBM asset paths with antithetic variates
-    compute_running_average       running arithmetic average of each path
-    geometric_average_path        running geometric average of each path
-
-Payoffs / benchmarks
-    bermudan_asian_payoff         intrinsic call payoff on the exercise grid
-    geometric_asian_price         closed-form discrete geometric-Asian call
-
-Pricing
-    longstaff_schwarz_cv          LSM lower bound + geometric control variate
-    andersen_broadie_upper_bound  dual-martingale upper bound
+"""Monte Carlo pricing engine for a Bermudan arithmetic-average Asian call:
+Longstaff-Schwartz lower bound with a geometric control variate, and an
+Andersen-Broadie upper bound to bracket it.
 """
 
 import numpy as np
@@ -22,7 +8,7 @@ from scipy.stats import norm
 
 
 def simulate_paths_antithetic(S0, r, sigma, T, n_steps, n_paths):
-    """Simulate GBM asset paths using antithetic variates for variance reduction."""
+    """GBM paths with antithetic variates."""
     dt = T / n_steps
     half_paths = n_paths // 2
 
@@ -39,38 +25,25 @@ def simulate_paths_antithetic(S0, r, sigma, T, n_steps, n_paths):
 
 
 def compute_running_average(paths):
-    """Running arithmetic average of each path over steps 1..t (spot excluded).
-
-    Returns an array where column j holds the mean of S[:, 1 .. j+1].
-    """
+    """Running arithmetic average over steps 1..t (spot excluded)."""
     return np.cumsum(paths[:, 1:], axis=1) / np.arange(1, paths.shape[1])
 
 
 def geometric_average_path(paths):
-    """Running geometric average of each path over steps 1..t (spot excluded).
-
-    Returns an array where column j holds the geometric mean of S[:, 1 .. j+1].
-    """
+    """Running geometric average over steps 1..t (spot excluded)."""
     log_prices = np.log(paths[:, 1:])
     cumulative_mean = np.cumsum(log_prices, axis=1) / np.arange(1, log_prices.shape[1] + 1)
     return np.exp(cumulative_mean)
 
 
 def bermudan_asian_payoff(asian_avg, K, exercise_dates):
-    """Intrinsic call payoff max(average - K, 0) on the Bermudan exercise dates."""
+    """Call payoff max(average - K, 0) on the exercise dates."""
     return np.maximum(asian_avg[:, exercise_dates - 1] - K, 0)
 
 
 def geometric_asian_price(S0, K, r, sigma, T, n):
-    """
-    Closed-form price of a *discrete* geometric-average Asian call.
-
-    The average is taken over n equally spaced monitoring dates
-    t_i = i * T / n for i = 1..n (the spot S0 is NOT part of the average),
-    which is exactly the convention used by ``geometric_average_path``.
-    Because log(G) is normal under GBM, the price has a Black-Scholes form
-    with an adjusted drift and volatility.
-    """
+    """Closed-form discrete geometric Asian call, averaged over steps 1..n
+    (spot excluded, matching geometric_average_path)."""
     sigma_hat = sigma * np.sqrt((n + 1) * (2 * n + 1) / (6 * n ** 2))
     mu_hat = (r - sigma ** 2 / 2) * (n + 1) / (2 * n) + sigma_hat ** 2 / 2
 
@@ -84,15 +57,10 @@ def geometric_asian_price(S0, K, r, sigma, T, n):
 
 def longstaff_schwarz_cv(paths, asian_avg, exercise_dates, K, r, dt,
                          G_path, S0, sigma):
-    """
-    Longstaff-Schwartz lower bound for a Bermudan Asian call, combined with a
-    geometric-average control variate for variance reduction.
+    """LSM lower bound with a geometric control variate.
 
-    Index conventions (0-based columns, must match path generation):
-        asian_avg[:, j] = arithmetic mean of S[:, 1 .. j+1]
-                          (so asian_avg[:, d-1] = average through step d)
-        G_path[:, j]    = geometric mean of S[:, 1 .. j+1]
-        exercise_dates  = 1-based step indices, e.g. [10, 20, 30, 40, 50]
+    Columns are 0-based, so asian_avg[:, d-1] and G_path[:, d-1] are the averages
+    through step d; exercise_dates are 1-based step indices, e.g. [10, 20, 30].
     """
     n_paths = paths.shape[0]
     n_ex    = len(exercise_dates)
@@ -149,7 +117,7 @@ def longstaff_schwarz_cv(paths, asian_avg, exercise_dates, K, r, dt,
 
 def andersen_broadie_upper_bound(S0, K, r, sigma, dt, exercise_dates,
                                  reg_coeffs, n_outer=2000, n_inner=500):
-
+    """Andersen-Broadie dual upper bound. Returns (upper, standard error)."""
     n_ex    = len(exercise_dates)
     T_final = exercise_dates[-1]   # last exercise step index
 
